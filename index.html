@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Toán Lớp 4 Vui Nhộn</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Framer Motion -->
+    <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #FDFCF0;
+            margin: 0;
+            overflow-x: hidden;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+        .animate-shake {
+            animation: shake 0.2s ease-in-out 0s 2;
+        }
+
+        .custom-shadow {
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Hide number input arrows */
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useCallback, useRef } = React;
+        const { motion, AnimatePresence } = Motion;
+
+        // Simple Icon Component to bridge Lucide
+        const Icon = ({ name, className, fill = "none" }) => {
+            const ref = useRef(null);
+            useEffect(() => {
+                if (ref.current) {
+                    const icon = lucide.icons[name];
+                    if (icon) {
+                        const svg = lucide.createIcons({
+                            icons: { [name]: icon },
+                            attrs: { class: className, fill: fill }
+                        });
+                    }
+                }
+            }, [name, className, fill]);
+            return <i ref={ref} data-lucide={name} className={className}></i>;
+        };
+
+        const App = () => {
+            const [gameState, setGameState] = useState('menu');
+            const [gameMode, setGameMode] = useState('arcade');
+            const [currentProblem, setCurrentProblem] = useState(null);
+            const [userInput, setUserInput] = useState('');
+            const [score, setScore] = useState(0);
+            const [streak, setStreak] = useState(0);
+            const [timeLeft, setTimeLeft] = useState(30);
+            const [feedback, setFeedback] = useState(null);
+            const [quizProgress, setQuizProgress] = useState(0);
+            const [quizAnswers, setQuizAnswers] = useState([]);
+            const inputRef = useRef(null);
+
+            const generateProblem = useCallback(() => {
+                const operators = ['+', '-', '*', '/', 'compare'];
+                const operator = operators[Math.floor(Math.random() * operators.length)];
+                let num1 = 0;
+                let num2 = 0;
+                let answer = 0;
+
+                switch (operator) {
+                    case '+':
+                        num1 = Math.floor(Math.random() * 9000) + 1000;
+                        num2 = Math.floor(Math.random() * (10000 - num1));
+                        answer = num1 + num2;
+                        break;
+                    case '-':
+                        num1 = Math.floor(Math.random() * 9000) + 1000;
+                        num2 = Math.floor(Math.random() * num1);
+                        answer = num1 - num2;
+                        break;
+                    case '*':
+                        num1 = Math.floor(Math.random() * 500) + 10;
+                        num2 = Math.floor(Math.random() * 20) + 2;
+                        answer = num1 * num2;
+                        if (answer > 10000) return generateProblem();
+                        break;
+                    case '/':
+                        num2 = Math.floor(Math.random() * 50) + 2;
+                        answer = Math.floor(Math.random() * 200) + 1;
+                        num1 = num2 * answer;
+                        if (num1 > 10000) return generateProblem();
+                        break;
+                    case 'compare':
+                        num1 = Math.floor(Math.random() * 9000) + 1000;
+                        num2 = Math.floor(Math.random() * 9000) + 1000;
+                        if (Math.random() < 0.2) num2 = num1;
+                        answer = num1 > num2 ? '>' : num1 < num2 ? '<' : '=';
+                        break;
+                }
+
+                const problem = { num1, num2, operator, answer };
+
+                if (gameMode === 'quiz') {
+                    const options = [answer];
+                    if (operator === 'compare') {
+                        ['>', '<', '='].forEach(sym => {
+                            if (sym !== answer) options.push(sym);
+                        });
+                    } else {
+                        while (options.length < 4) {
+                            const distractor = answer + (Math.floor(Math.random() * 20) - 10);
+                            if (distractor >= 0 && !options.includes(distractor)) {
+                                options.push(distractor);
+                            }
+                        }
+                    }
+                    problem.options = options.sort(() => Math.random() - 0.5);
+                }
+
+                setCurrentProblem(problem);
+                setUserInput('');
+                setTimeLeft(30);
+                setFeedback(null);
+            }, [gameMode]);
+
+            const startArcade = () => {
+                setGameMode('arcade');
+                setScore(0);
+                setStreak(0);
+                setGameState('playing');
+                generateProblem();
+            };
+
+            const startQuiz = () => {
+                setGameMode('quiz');
+                setScore(0);
+                setQuizProgress(0);
+                setQuizAnswers([]);
+                setGameState('playing');
+                generateProblem();
+            };
+
+            const handleAnswer = (selectedAns) => {
+                if (!currentProblem || feedback) return;
+
+                const finalAns = selectedAns !== undefined ? selectedAns : userInput;
+                if (finalAns === '') return;
+
+                const isCorrect = finalAns.toString() === currentProblem.answer.toString();
+
+                if (gameMode === 'arcade') {
+                    if (isCorrect) {
+                        setScore(s => s + 10 + Math.floor(timeLeft / 2));
+                        setStreak(s => s + 1);
+                        setFeedback('correct');
+                        confetti({
+                            particleCount: 80,
+                            spread: 60,
+                            origin: { y: 0.6 },
+                            colors: ['#FFD700', '#FF69B4', '#00CED1', '#ADFF2F']
+                        });
+                        setTimeout(() => generateProblem(), 800);
+                    } else {
+                        setStreak(0);
+                        setFeedback('wrong');
+                        setTimeout(() => setFeedback(null), 800);
+                    }
+                } else {
+                    const newAnswers = [...quizAnswers, { problem: currentProblem, userAns: finalAns, isCorrect }];
+                    setQuizAnswers(newAnswers);
+                    setFeedback(isCorrect ? 'correct' : 'wrong');
+                    if (isCorrect) {
+                        setScore(s => s + 1);
+                        confetti({ particleCount: 40, spread: 40, origin: { y: 0.7 } });
+                    }
+
+                    setTimeout(() => {
+                        if (quizProgress < 9) {
+                            setQuizProgress(p => p + 1);
+                            generateProblem();
+                        } else {
+                            setGameState('quiz_results');
+                        }
+                    }, 800);
+                }
+            };
+
+            useEffect(() => {
+                let timer;
+                if (gameState === 'playing' && gameMode === 'arcade' && timeLeft > 0 && !feedback) {
+                    timer = setInterval(() => {
+                        setTimeLeft(prev => prev - 1);
+                    }, 1000);
+                } else if (timeLeft === 0 && gameMode === 'arcade') {
+                    setGameState('gameover');
+                }
+                return () => clearInterval(timer);
+            }, [gameState, timeLeft, feedback, gameMode]);
+
+            useEffect(() => {
+                if (gameState === 'playing' && inputRef.current && gameMode === 'arcade' && currentProblem?.operator !== 'compare') {
+                    inputRef.current.focus();
+                }
+            }, [gameState, currentProblem, gameMode]);
+
+            const getOperatorIcon = (op) => {
+                switch (op) {
+                    case '+': return <Icon name="Plus" className="w-8 h-8 text-blue-500" />;
+                    case '-': return <Icon name="Minus" className="w-8 h-8 text-red-500" />;
+                    case '*': return <Icon name="X" className="w-8 h-8 text-yellow-500" />;
+                    case '/': return <Icon name="Divide" className="w-8 h-8 text-green-500" />;
+                    case 'compare': return <Icon name="ArrowRightLeft" className="w-8 h-8 text-purple-500" />;
+                }
+            };
+
+            return (
+                <div className="min-h-screen p-4 md:p-8 flex flex-col items-center justify-center">
+                    <AnimatePresence mode="wait">
+                        {gameState === 'menu' && (
+                            <motion.div
+                                key="menu"
+                                initial={{ opacity: 0, scale: 0.9 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={{ opacity: 0, scale: 0.9 }}
+                                className="text-center space-y-12 max-w-xl w-full"
+                            >
+                                <div className="space-y-4">
+                                    <motion.div
+                                        animate={{ rotate: [0, 5, -5, 0] }}
+                                        transition={{ repeat: Infinity, duration: 4 }}
+                                        className="inline-block"
+                                    >
+                                        <div className="bg-yellow-400 p-6 rounded-[2rem] shadow-xl border-4 border-yellow-500">
+                                            <Icon name="Star" className="w-16 h-16 text-white" fill="white" />
+                                        </div>
+                                    </motion.div>
+                                    <h1 className="text-5xl md:text-7xl font-black text-blue-600 tracking-tight">
+                                        TOÁN LỚP 4 <br />
+                                        <span className="text-pink-500">VUI NHỘN</span>
+                                    </h1>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <button 
+                                        onClick={startArcade}
+                                        className="group relative bg-white p-8 rounded-[2.5rem] border-4 border-blue-400 shadow-xl hover:shadow-2xl transition-all hover:-translate-y-2 text-left"
+                                    >
+                                        <div className="bg-blue-100 w-16 h-16 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                                            <Icon name="Zap" className="text-blue-600 w-8 h-8" fill="currentColor" />
+                                        </div>
+                                        <h3 className="text-2xl font-black text-gray-800">Chế độ Arcade</h3>
+                                        <p className="text-gray-500 font-medium">Luyện tập nhanh, đếm ngược 30 giây mỗi câu.</p>
+                                    </button>
+
+                                    <button 
+                                        onClick={startQuiz}
+                                        className="group relative bg-white p-8 rounded-[2.5rem] border-4 border-purple-400 shadow-xl hover:shadow-2xl transition-all hover:-translate-y-2 text-left"
+                                    >
+                                        <div className="bg-purple-100 w-16 h-16 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                                            <Icon name="ClipboardCheck" className="text-purple-600 w-8 h-8" fill="currentColor" />
+                                        </div>
+                                        <h3 className="text-2xl font-black text-gray-800">Đề Trắc Nghiệm</h3>
+                                        <p className="text-gray-500 font-medium">Bộ đề 10 câu hỏi, chọn đáp án A/B/C/D.</p>
+                                    </button>
+                                </div>
+                            </motion.div>
+                        )}
+
+                        {gameState === 'playing' && currentProblem && (
+                            <motion.div
+                                key="playing"
+                                initial={{ opacity: 0, y: 20 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                className="w-full max-w-3xl space-y-6"
+                            >
+                                <div className="flex justify-between items-center bg-white p-4 rounded-3xl shadow-sm border-2 border-blue-100">
+                                    <button onClick={() => setGameState('menu')} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
+                                        <Icon name="ChevronLeft" className="w-6 h-6" />
+                                    </button>
+                                    <div className="text-center">
+                                        <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">
+                                            {gameMode === 'arcade' ? 'Điểm số' : `Câu hỏi ${quizProgress + 1}/10`}
+                                        </p>
+                                        <p className="text-xl font-black text-blue-600">
+                                            {gameMode === 'arcade' ? score : `${quizProgress + 1} / 10`}
+                                        </p>
+                                    </div>
+
+                                    {gameMode === 'arcade' && (
+                                        <div className="flex flex-col items-center flex-1 px-8">
+                                            <div className="flex items-center gap-2 mb-1">
+                                                <Icon name="Timer" className={`w-5 h-5 ${timeLeft < 10 ? 'text-red-500 animate-pulse' : 'text-gray-400'}`} />
+                                                <span className={`font-black ${timeLeft < 10 ? 'text-red-500' : 'text-gray-700'}`}>
+                                                    {timeLeft}s
+                                                </span>
+                                            </div>
+                                            <div className="w-full bg-gray-100 h-3 rounded-full overflow-hidden">
+                                                <div className="bg-blue-500 h-full transition-all duration-1000" style={{ width: `${(timeLeft / 30) * 100}%` }}></div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div className="flex items-center gap-3 text-right">
+                                        <div>
+                                            <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">
+                                                {gameMode === 'arcade' ? 'Chuỗi' : 'Đúng'}
+                                            </p>
+                                            <p className="text-xl font-black text-pink-500">
+                                                {gameMode === 'arcade' ? streak : score}
+                                            </p>
+                                        </div>
+                                        <div className="bg-pink-100 p-2 rounded-xl">
+                                            <Icon name="Star" className="text-pink-600 w-5 h-5" fill="currentColor" />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className={`bg-white border-4 shadow-2xl overflow-hidden rounded-[3rem] transition-colors p-8 md:p-16 ${
+                                    gameMode === 'arcade' ? 'border-blue-400' : 'border-purple-400'
+                                }`}>
+                                    <div className="flex flex-col items-center space-y-12">
+                                        <div className="flex flex-wrap items-center justify-center gap-6 md:gap-12 text-5xl md:text-8xl font-black text-gray-800">
+                                            <motion.span key={currentProblem.num1} initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
+                                                {currentProblem.num1.toLocaleString('vi-VN')}
+                                            </motion.span>
+                                            
+                                            <div className="bg-gray-50 p-4 rounded-3xl border-2 border-gray-100">
+                                                {getOperatorIcon(currentProblem.operator)}
+                                            </div>
+
+                                            <motion.span key={currentProblem.num2} initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
+                                                {currentProblem.num2.toLocaleString('vi-VN')}
+                                            </motion.span>
+
+                                            <span className="text-gray-300">=</span>
+
+                                            <div className="relative min-w-[120px] flex justify-center">
+                                                {gameMode === 'arcade' && currentProblem.operator !== 'compare' ? (
+                                                    <form onSubmit={(e) => { e.preventDefault(); handleAnswer(); }}>
+                                                        <input
+                                                            ref={inputRef}
+                                                            type="number"
+                                                            value={userInput}
+                                                            onChange={(e) => setUserInput(e.target.value)}
+                                                            className={`w-32 md:w-56 h-24 md:h-32 text-5xl md:text-6xl text-center font-black border-4 outline-none transition-all rounded-3xl ${
+                                                                feedback === 'correct' ? 'border-green-500 bg-green-50 text-green-600' :
+                                                                feedback === 'wrong' ? 'border-red-500 bg-red-50 text-red-600 animate-shake' :
+                                                                'border-blue-200 focus:border-blue-500'
+                                                            }`}
+                                                            placeholder="?"
+                                                            disabled={!!feedback}
+                                                        />
+                                                    </form>
+                                                ) : (
+                                                    <div className="text-gray-300 text-6xl md:text-8xl">?</div>
+                                                )}
+                                                
+                                                <AnimatePresence>
+                                                    {feedback && (
+                                                        <motion.div
+                                                            initial={{ scale: 0, opacity: 0 }}
+                                                            animate={{ scale: 1, opacity: 1 }}
+                                                            exit={{ scale: 0, opacity: 0 }}
+                                                            className="absolute -top-16 -right-16"
+                                                        >
+                                                            {feedback === 'correct' ? (
+                                                                <Icon name="CheckCircle2" className="w-20 h-20 text-green-500" fill="white" />
+                                                            ) : (
+                                                                <Icon name="XCircle" className="w-20 h-20 text-red-500" fill="white" />
+                                                            )}
+                                                        </motion.div>
+                                                    )}
+                                                </AnimatePresence>
+                                            </div>
+                                        </div>
+
+                                        {(gameMode === 'quiz' || currentProblem.operator === 'compare') && (
+                                            <div className="grid grid-cols-2 gap-4 w-full max-w-md">
+                                                {(currentProblem.options || ['>', '<', '=']).map((opt, idx) => (
+                                                    <button
+                                                        key={idx}
+                                                        onClick={() => handleAnswer(opt)}
+                                                        disabled={!!feedback}
+                                                        className={`h-20 text-3xl font-black rounded-2xl border-b-8 transition-all active:border-b-0 active:translate-y-2 ${
+                                                            feedback === 'correct' && opt.toString() === currentProblem.answer.toString() 
+                                                                ? 'bg-green-500 border-green-700 text-white' 
+                                                                : feedback === 'wrong' && opt.toString() === userInput 
+                                                                ? 'bg-red-500 border-red-700 text-white'
+                                                                : 'bg-white text-gray-800 border-gray-200 hover:bg-gray-50'
+                                                        }`}
+                                                    >
+                                                        {opt}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        {gameMode === 'arcade' && currentProblem.operator !== 'compare' && (
+                                            <button
+                                                onClick={() => handleAnswer()}
+                                                disabled={!userInput || !!feedback}
+                                                className="w-full max-w-md h-20 text-2xl font-black bg-blue-500 hover:bg-blue-600 text-white rounded-3xl shadow-lg border-b-8 border-blue-700 active:border-b-0 active:translate-y-2 disabled:opacity-50"
+                                            >
+                                                KIỂM TRA
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </motion.div>
+                        )}
+
+                        {gameState === 'gameover' && (
+                            <motion.div
+                                key="gameover"
+                                initial={{ opacity: 0, scale: 0.9 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                className="text-center space-y-8"
+                            >
+                                <div className="bg-white p-12 rounded-[3.5rem] shadow-2xl border-4 border-red-400 space-y-6">
+                                    <div className="inline-block bg-red-100 p-8 rounded-full">
+                                        <Icon name="Trophy" className="w-24 h-24 text-red-500" />
+                                    </div>
+                                    <h2 className="text-6xl font-black text-gray-800 uppercase">Hết giờ!</h2>
+                                    <div className="space-y-2">
+                                        <p className="text-gray-400 font-bold uppercase tracking-widest">Tổng điểm của bạn</p>
+                                        <p className="text-8xl font-black text-blue-600">{score}</p>
+                                    </div>
+                                    <div className="bg-pink-100 text-pink-600 px-6 py-3 rounded-full inline-block font-black text-xl">
+                                        Chuỗi tốt nhất: {streak}
+                                    </div>
+                                </div>
+
+                                <div className="flex gap-4 justify-center">
+                                    <button onClick={() => setGameState('menu')} className="text-xl px-8 py-4 rounded-full border-4 border-gray-200 font-bold hover:bg-gray-50 transition-colors">
+                                        TRANG CHỦ
+                                    </button>
+                                    <button onClick={startArcade} className="bg-blue-500 hover:bg-blue-600 text-white text-2xl px-12 py-4 rounded-full shadow-lg border-b-8 border-blue-700 active:border-b-0 active:translate-y-2 font-black flex items-center">
+                                        <Icon name="RotateCcw" className="mr-2 w-6 h-6" /> CHƠI LẠI
+                                    </button>
+                                </div>
+                            </motion.div>
+                        )}
+
+                        {gameState === 'quiz_results' && (
+                            <motion.div
+                                key="quiz_results"
+                                initial={{ opacity: 0, y: 20 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                className="w-full max-w-4xl space-y-8"
+                            >
+                                <div className="bg-white p-12 rounded-[3.5rem] shadow-2xl border-4 border-purple-400 text-center space-y-6">
+                                    <h2 className="text-5xl font-black text-gray-800">KẾT QUẢ BÀI THI</h2>
+                                    <div className="flex flex-col md:flex-row justify-center items-center gap-8 md:gap-12">
+                                        <div className="text-center">
+                                            <p className="text-gray-400 font-bold uppercase tracking-widest">Số câu đúng</p>
+                                            <p className="text-7xl font-black text-green-500">{score}/10</p>
+                                        </div>
+                                        <div className="text-center">
+                                            <p className="text-gray-400 font-bold uppercase tracking-widest">Đánh giá</p>
+                                            <p className="text-4xl font-black text-purple-600">
+                                                {score === 10 ? 'Xuất sắc! 🌟' : score >= 8 ? 'Rất tốt! 👍' : score >= 5 ? 'Cố gắng nhé! 💪' : 'Cần luyện thêm! 📚'}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[400px] overflow-y-auto p-2">
+                                    {quizAnswers.map((item, idx) => (
+                                        <div key={idx} className={`p-6 rounded-3xl border-2 flex items-center justify-between ${item.isCorrect ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+                                            <div className="flex items-center gap-4">
+                                                <span className="text-2xl font-black text-gray-400">#{idx + 1}</span>
+                                                <div className="font-bold text-gray-700">
+                                                    {item.problem.num1} {item.problem.operator === 'compare' ? '?' : item.problem.operator} {item.problem.num2} = {item.problem.answer}
+                                                    <p className="text-sm font-medium opacity-70">Bạn chọn: {item.userAns}</p>
+                                                </div>
+                                            </div>
+                                            {item.isCorrect ? <Icon name="CheckCircle2" className="text-green-500" /> : <Icon name="XCircle" className="text-red-500" />}
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div className="flex gap-4 justify-center">
+                                    <button onClick={() => setGameState('menu')} className="text-xl px-8 py-4 rounded-full border-4 border-gray-200 font-bold hover:bg-gray-50 transition-colors">
+                                        TRANG CHỦ
+                                    </button>
+                                    <button onClick={startQuiz} className="bg-purple-500 hover:bg-purple-600 text-white text-2xl px-12 py-4 rounded-full shadow-lg border-b-8 border-purple-700 active:border-b-0 active:translate-y-2 font-black flex items-center">
+                                        <Icon name="RotateCcw" className="mr-2 w-6 h-6" /> LÀM ĐỀ MỚI
+                                    </button>
+                                </div>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
